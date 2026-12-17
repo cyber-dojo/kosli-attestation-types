@@ -7,7 +7,6 @@ env:
   KOSLI_DRY_RUN: ${{ vars.KOSLI_DRY_RUN }}           # false
   KOSLI_HOST: ${{ vars.KOSLI_HOST }}                 # https://app.kosli.com
   KOSLI_ORG: ${{ vars.KOSLI_ORG }}                   # cyber-dojo
-  KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
 
 jobs:
 
@@ -37,6 +36,9 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' }}
     needs: test-policies
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -47,11 +49,15 @@ jobs:
         with:
           version: ${{ vars.KOSLI_CLI_VERSION }}
 
-      # Only an org admin can publish, so this step alone uses the org-admin
-      # tokens, paired in order with the hosts in KOSLI_HOST.
+      # Only an org admin can publish, so this job acts as the admin service
+      # account in vars.KOSLI_ADMIN_SERVICE_ACCOUNT, whose trust rules admit
+      # only this workflow on main.
+      - name: Get Kosli admin credentials
+        uses: cyber-dojo/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_ADMIN_SERVICE_ACCOUNT }}
+
       - name: Publish metrics compliance rego policy
-        env:
-          KOSLI_API_TOKEN: ${{ secrets.KOSLI_ADMIN_API_TOKEN }}
         run:
           kosli publish rego-policy metrics-compliance
             --path=metrics-compliance.rego
@@ -63,6 +69,9 @@ jobs:
   create-kosli-attestation-types:
     needs: test-policies
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -73,6 +82,12 @@ jobs:
         uses: kosli-dev/setup-cli-action@v5
         with:
           version: ${{ vars.KOSLI_CLI_VERSION }}
+
+      - name: Get Kosli credentials
+        if: ${{ github.ref == 'refs/heads/main' }}
+        uses: cyber-dojo/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_SERVICE_ACCOUNT }}
 
       - name: Create test metrics attestation type
         if: ${{ github.ref == 'refs/heads/main' }}
